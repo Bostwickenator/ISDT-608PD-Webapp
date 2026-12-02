@@ -186,7 +186,7 @@ export function OpcodeLogPanel({
             <Square size={12} /> Stop Active Task (0xE6)
           </button>
 
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+          <div className="opcode-custom-row">
             <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Custom 0x12</span>
             <input
               className="field-input mono"

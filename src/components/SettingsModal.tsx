@@ -76,6 +76,20 @@ export function SettingsModal({
         <label className="checkbox-row">
           <input
             type="checkbox"
+            checked={settings.autoPauseWhenIdle}
+            onChange={(e) => onChange({ ...settings, autoPauseWhenIdle: e.target.checked })}
+          />
+          <div>
+            <div>Auto-Pause Logging in Standby (No Battery)</div>
+            <div className="field-help">
+              Automatically pauses logging while the 608PD is in standby with no battery connected, and starts logging as soon as a battery is plugged in or a task begins.
+            </div>
+          </div>
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
             checked={settings.autoReconnect}
             onChange={(e) => onChange({ ...settings, autoReconnect: e.target.checked })}
           />

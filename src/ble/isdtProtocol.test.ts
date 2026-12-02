@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { composeTelemetrySample, isSampleActive } from './isdtClient';
+import { computeSessionSummary } from '../store/sessionStore';
 import {
   buildBindReq,
   buildPresetsGetReq,
@@ -176,5 +178,99 @@ describe('ISDT 608PD BLE protocol', () => {
       voltageV: 4.2,
       currentA: 1.5,
     });
+  });
+
+  it('auto-pause activity check distinguishes idle no-battery vs connected/charging', () => {
+    const idleNoBatt = composeTelemetrySample(
+      {
+        inputVoltageV: 20.1,
+        inputVoltageMv: 20100,
+        inputPowerW: 0,
+        status: 0,
+        statusLabel: 'Standby',
+        workCategory: 'idle',
+        chemistryCode: 1,
+        chemistryLabel: 'LiPo',
+        currentA: 0,
+        currentMa: 0,
+        batteryVoltageV: 0.25,
+        batteryVoltageMv: 250,
+        levelPercent: 0,
+        balancePort: 0,
+        elapsedSecs: 0,
+        capacityMah: 0,
+        cells: [],
+      },
+      0,
+      0,
+      1000
+    );
+    expect(isSampleActive(idleNoBatt)).toBe(false);
+
+    const standbyWithPack = composeTelemetrySample(
+      {
+        inputVoltageV: 20.1,
+        inputVoltageMv: 20100,
+        inputPowerW: 0,
+        status: 0,
+        statusLabel: 'Standby',
+        workCategory: 'idle',
+        chemistryCode: 1,
+        chemistryLabel: 'LiPo',
+        currentA: 0,
+        currentMa: 0,
+        batteryVoltageV: 15.2,
+        batteryVoltageMv: 15200,
+        levelPercent: 30,
+        balancePort: 1,
+        elapsedSecs: 0,
+        capacityMah: 0,
+        cells: [
+          { voltageV: 3.8, voltageMv: 3800, resistanceMohm: 12.0, resistanceDeciMohm: 120 },
+        ],
+      },
+      0,
+      0,
+      2000
+    );
+    expect(isSampleActive(standbyWithPack)).toBe(true);
+  });
+
+  it('signs current negative in discharging mode and preserves peak sign in summary', () => {
+    const discharging = composeTelemetrySample(
+      {
+        inputVoltageV: 20.1,
+        inputVoltageMv: 20100,
+        inputPowerW: 0,
+        status: 3,
+        statusLabel: 'Discharging',
+        workCategory: 'discharging',
+        chemistryCode: 1,
+        chemistryLabel: 'LiPo',
+        currentA: 1.5,
+        currentMa: 1500,
+        batteryVoltageV: 15.2,
+        batteryVoltageMv: 15200,
+        levelPercent: 60,
+        balancePort: 1,
+        elapsedSecs: 120,
+        capacityMah: 50,
+        cells: [
+          { voltageV: 3.8, voltageMv: 3800, resistanceMohm: null, resistanceDeciMohm: 0 },
+        ],
+      },
+      0.76,
+      0,
+      5000
+    );
+
+    expect(discharging.chargingCurrent).toBe(-1.5);
+    expect(discharging.outputPower).toBeCloseTo(22.8, 2);
+    expect(discharging.efficiencyPct).toBeNull();
+    expect(isSampleActive(discharging)).toBe(true);
+
+    const summary = computeSessionSummary([discharging]);
+    expect(summary.peakCurrentA).toBe(-1.5);
+    expect(summary.peakPowerW).toBeCloseTo(22.8, 2);
   });
 });

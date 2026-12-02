@@ -56,7 +56,7 @@ export function computeSessionSummary(samples: TelemetrySample[]): SessionSummar
 
   for (const s of samples) {
     if (s.packVoltage > peakVoltageV) peakVoltageV = s.packVoltage;
-    if (s.chargingCurrent > peakCurrentA) peakCurrentA = s.chargingCurrent;
+    if (Math.abs(s.chargingCurrent) > Math.abs(peakCurrentA)) peakCurrentA = s.chargingCurrent;
     if (s.outputPower > peakPowerW) peakPowerW = s.outputPower;
     if (s.cellDeltaMv > maxCellDeltaMv) maxCellDeltaMv = s.cellDeltaMv;
     if (s.capacityDoneMah > totalMah) totalMah = s.capacityDoneMah;
@@ -182,7 +182,7 @@ export function exportSessionCsv(session: ChargeSession): void {
     'battery_type',
     'cell_count',
     'pack_voltage_V',
-    'charge_current_A',
+    'current_A',
     'output_power_W',
     'input_voltage_V',
     'input_current_A',

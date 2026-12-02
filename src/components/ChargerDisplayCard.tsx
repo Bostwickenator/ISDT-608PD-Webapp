@@ -8,6 +8,11 @@ interface Props {
 
 export function ChargerDisplayCard({ sample }: Props) {
   const isStandby = !sample || sample.workCategory === 'idle';
+  const isDischarging =
+    sample != null &&
+    (sample.workCategory === 'discharging' || sample.chargingCurrent < 0);
+  const isDischargeMode =
+    isDischarging || (sample != null && sample.workState === 4);
   const chem = sample?.batteryType ?? 'LiPo';
   const cellLabel = sample && sample.cellCount > 0 ? `${sample.cellCount}S` : '--S';
   const packV = sample ? sample.packVoltage.toFixed(2) : '--.--';
@@ -68,15 +73,19 @@ export function ChargerDisplayCard({ sample }: Props) {
         </div>
 
         <div className="big-metric">
-          <span className="big-metric-label">Charge Current</span>
-          <div className="big-metric-val mono c-orange">
+          <span className="big-metric-label">
+            {isDischargeMode ? 'Discharge Current' : 'Charge Current'}
+          </span>
+          <div className={`big-metric-val mono ${isDischarging ? 'c-indigo' : 'c-orange'}`}>
             {currA}
             <span className="big-metric-unit">A</span>
           </div>
         </div>
 
         <div className="big-metric">
-          <span className="big-metric-label">Charged Capacity</span>
+          <span className="big-metric-label">
+            {isDischargeMode ? 'Discharged Capacity' : 'Charged Capacity'}
+          </span>
           <div className="big-metric-val mono c-cyan">
             {capAh}
             <span className="big-metric-unit">Ah</span>

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Bluetooth,
   BluetoothOff,
+  CheckCircle2,
   Download,
   FileSpreadsheet,
   History,
@@ -12,13 +13,17 @@ import {
   Play,
   Plus,
   Settings,
+  Smartphone,
   Terminal,
+  WifiOff,
   Zap,
 } from 'lucide-react';
+import { usePwaStatus } from './pwa';
 import { IsdtDemoSimulator } from './ble/demoSimulator';
 import {
   DEFAULT_BLE_SETTINGS,
   IsdtBleClient,
+  isSampleActive,
   isWebBluetoothSupported,
 } from './ble/isdtClient';
 import type {
@@ -61,6 +66,9 @@ function loadSavedSettings(): BleSettings {
 type ActiveTab = 'dashboard' | 'sessions' | 'opcodes';
 
 export function App() {
+  const { offlineReady, isOnline, canInstall, promptInstall } = usePwaStatus();
+  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
+
   const [settings, setSettings] = useState<BleSettings>(loadSavedSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -75,6 +83,7 @@ export function App() {
   const [liveSession, setLiveSession] = useState<ChargeSession | null>(null);
   const [liveSample, setLiveSample] = useState<TelemetrySample | null>(null);
   const [loggingEnabled, setLoggingEnabled] = useState(true);
+  const [autoPaused, setAutoPaused] = useState(false);
   const [demoSpeed, setDemoSpeed] = useState<number>(10);
 
   // Saved historical sessions & inspection mode
@@ -88,6 +97,8 @@ export function App() {
   const clientRef = useRef<IsdtBleClient | null>(null);
   const demoRef = useRef<IsdtDemoSimulator | null>(null);
   const loggingEnabledRef = useRef(loggingEnabled);
+  const autoPausedRef = useRef(autoPaused);
+  const autoPauseWhenIdleRef = useRef(settings.autoPauseWhenIdle);
   const opcodePausedRef = useRef(opcodePaused);
   const liveSessionRef = useRef<ChargeSession | null>(null);
   const samplesSinceSaveRef = useRef(0);
@@ -95,6 +106,14 @@ export function App() {
   useEffect(() => {
     loggingEnabledRef.current = loggingEnabled;
   }, [loggingEnabled]);
+
+  useEffect(() => {
+    autoPauseWhenIdleRef.current = settings.autoPauseWhenIdle;
+    if (!settings.autoPauseWhenIdle && autoPausedRef.current) {
+      autoPausedRef.current = false;
+      setAutoPaused(false);
+    }
+  }, [settings.autoPauseWhenIdle]);
 
   useEffect(() => {
     opcodePausedRef.current = opcodePaused;
@@ -128,12 +147,48 @@ export function App() {
 
       if (!loggingEnabledRef.current) return;
 
+      const active = isSampleActive(sample);
+      if (autoPauseWhenIdleRef.current && !active) {
+        if (!autoPausedRef.current) {
+          autoPausedRef.current = true;
+          setAutoPaused(true);
+          if (
+            liveSessionRef.current &&
+            liveSessionRef.current.samples.length > 0 &&
+            samplesSinceSaveRef.current > 0
+          ) {
+            samplesSinceSaveRef.current = 0;
+            saveSessionToDb(liveSessionRef.current)
+              .then(() => refreshSavedSessions())
+              .catch(() => {});
+          }
+        }
+        return;
+      }
+
+      if (autoPausedRef.current) {
+        autoPausedRef.current = false;
+        setAutoPaused(false);
+      }
+
       setLiveSession((prev) => {
         if (!prev) return prev;
-        const nextSamples = [...prev.samples, sample];
+        const isFirstSample = prev.samples.length === 0;
+        let startedAt = prev.startedAt;
+        let sampleToLog = sample;
+
+        // Anchor session start to the first active sample so graphs start cleanly at 00:00:00
+        if (isFirstSample && !prev.isDemo) {
+          startedAt = sample.timestamp;
+          sampleToLog = { ...sample, elapsedSec: 0 };
+          clientRef.current?.setSessionStart(startedAt);
+        }
+
+        const nextSamples = [...prev.samples, sampleToLog];
         const updated: ChargeSession = {
           ...prev,
-          endedAt: sample.timestamp,
+          startedAt,
+          endedAt: sampleToLog.timestamp,
           samples: nextSamples,
           summary: computeSessionSummary(nextSamples),
         };
@@ -200,6 +255,8 @@ export function App() {
       setLiveSession(sess);
       setViewingSession(null);
       setLoggingEnabled(true);
+      autoPausedRef.current = false;
+      setAutoPaused(false);
       clientRef.current?.setSessionStart(sess.startedAt);
       return sess;
     },
@@ -245,6 +302,8 @@ export function App() {
   };
 
   const handleDisconnect = async () => {
+    autoPausedRef.current = false;
+    setAutoPaused(false);
     if (liveSessionRef.current && liveSessionRef.current.samples.length > 0) {
       await saveSessionToDb(liveSessionRef.current).catch(() => {});
       await refreshSavedSessions();
@@ -360,6 +419,23 @@ export function App() {
             {statusLabelMap[connState]}
           </span>
 
+          {!isOnline && (
+            <span className="offline-pill" title="Working offline — Bluetooth and IndexedDB logging continue normally">
+              <WifiOff size={13} /> Offline
+            </span>
+          )}
+
+          {canInstall && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={promptInstall}
+              title="Install ISDT 608PD Logger for offline use"
+            >
+              <Smartphone size={14} /> Install App
+            </button>
+          )}
+
           {connState === 'demo' && (
             <div className="demo-speed-group" title="Simulation speed multiplier">
               <span>Speed</span>
@@ -414,6 +490,24 @@ export function App() {
       </header>
 
       {/* Contextual Alerts */}
+      {offlineReady && !offlineBannerDismissed && (
+        <div className="banner banner-info">
+          <div className="banner-left">
+            <CheckCircle2 size={16} />
+            <span>
+              <strong>Offline ready:</strong> Cached locally — you can use Bluetooth logging and view saved sessions without internet.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => setOfflineBannerDismissed(true)}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {!bleSupported && (
         <div className="banner banner-warn">
           <div className="banner-left">
@@ -465,14 +559,18 @@ export function App() {
             className={`tab-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
             onClick={() => setActiveTab('dashboard')}
           >
-            <Activity size={14} /> Telemetry &amp; Graphs
+            <Activity size={14} />
+            <span className="tab-label-full">Telemetry &amp; Graphs</span>
+            <span className="tab-label-short">Live</span>
           </button>
           <button
             type="button"
             className={`tab-btn ${activeTab === 'sessions' ? 'active' : ''}`}
             onClick={() => setActiveTab('sessions')}
           >
-            <History size={14} /> Saved Sessions
+            <History size={14} />
+            <span className="tab-label-full">Saved Sessions</span>
+            <span className="tab-label-short">Logs</span>
             <span className="tab-count mono">{savedSessions.length}</span>
           </button>
           <button
@@ -480,17 +578,32 @@ export function App() {
             className={`tab-btn ${activeTab === 'opcodes' ? 'active' : ''}`}
             onClick={() => setActiveTab('opcodes')}
           >
-            <Terminal size={14} /> Opcode Log
+            <Terminal size={14} />
+            <span className="tab-label-full">Opcode Log</span>
+            <span className="tab-label-short">BLE</span>
             <span className="tab-count mono">{opcodeLog.length}</span>
           </button>
         </nav>
 
         <div className="session-bar">
-          {!viewingSession && isConnectedOrDemo && loggingEnabled && (
-            <span className="rec-badge mono">
-              <span className="rec-dot" />
-              LOG {displayedSamples.length}
-            </span>
+          {!viewingSession && isConnectedOrDemo && (
+            !loggingEnabled ? (
+              <span className="pause-badge mono">
+                <Pause size={12} /> PAUSED
+              </span>
+            ) : autoPaused ? (
+              <span
+                className="pause-badge mono"
+                title="Auto-paused while charger is in standby with no battery connected. Logging will start automatically when a battery is connected or a task starts."
+              >
+                <Pause size={12} /> AUTO-PAUSED · STANDBY
+              </span>
+            ) : (
+              <span className="rec-badge mono">
+                <span className="rec-dot" />
+                LOG {displayedSamples.length}
+              </span>
+            )
           )}
 
           {displayedSession && (

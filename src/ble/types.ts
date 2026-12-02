@@ -106,6 +106,7 @@ export interface BleSettings {
   bindStatusByte: 0 | 1;       // 0x01 standard ISDT Air / 0x00 ESP32-HMI variant
   autoReconnect: boolean;
   acceptAllDevices: boolean;
+  autoPauseWhenIdle: boolean;  // pause logging in standby when no battery is connected
   pollIr: boolean;
   channel: number;             // default 0 for 608PD
 }

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#141a26"/>
+      <stop offset="100%" stop-color="#07090e"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0e1420"/>
+      <stop offset="100%" stop-color="#05070b"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+    <linearGradient id="curve" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="65%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#34d399"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer rounded pocket charger body -->
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="url(#bg)" stroke="#263248" stroke-width="10"/>
+
+  <!-- Screen bezel -->
+  <rect x="64" y="64" width="384" height="278" rx="40" fill="url(#screen)" stroke="#223047" stroke-width="6"/>
+
+  <!-- Top telemetry badges (608PD Yellow + Cyan) -->
+  <rect x="96" y="96" width="96" height="36" rx="10" fill="#facc15"/>
+  <text x="144" y="122" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="22" fill="#090b10">608</text>
+
+  <rect x="204" y="96" width="76" height="36" rx="10" fill="#164e63" stroke="#22d3ee" stroke-width="3"/>
+  <text x="242" y="122" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="21" fill="#22d3ee">PD</text>
+
+  <!-- Lightning bolt icon top-right -->
+  <path d="M388 92 L352 142 H379 L369 182 L412 128 H383 Z" fill="url(#bolt)"/>
+
+  <!-- Charge curve graph inside screen -->
+  <path d="M98 294 C150 284, 186 242, 240 218 C292 196, 336 184, 412 182" fill="none" stroke="url(#curve)" stroke-width="14" stroke-linecap="round"/>
+  <!-- Current taper dashed orange curve -->
+  <path d="M98 216 L248 216 C296 216, 336 254, 412 292" fill="none" stroke="#fb923c" stroke-width="9" stroke-linecap="round" stroke-dasharray="14 14" opacity="0.9"/>
+
+  <!-- Cell balance bar accents -->
+  <rect x="96" y="314" width="46" height="10" rx="5" fill="#22d3ee"/>
+  <rect x="150" y="314" width="46" height="10" rx="5" fill="#22d3ee"/>
+  <rect x="204" y="314" width="46" height="10" rx="5" fill="#34d399"/>
+  <rect x="258" y="314" width="46" height="10" rx="5" fill="#34d399"/>
+  <rect x="312" y="314" width="46" height="10" rx="5" fill="#facc15"/>
+  <rect x="366" y="314" width="46" height="10" rx="5" fill="#fb923c"/>
+
+  <!-- Signature 3 tactile round buttons of the ISDT 608PD -->
+  <circle cx="152" cy="408" r="32" fill="#182030" stroke="#334155" stroke-width="5"/>
+  <circle cx="256" cy="408" r="34" fill="#182030" stroke="#22d3ee" stroke-width="5"/>
+  <circle cx="360" cy="408" r="32" fill="#182030" stroke="#334155" stroke-width="5"/>
+  <path d="M158 396 L142 408 L158 420" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="408" r="10" fill="none" stroke="#e2e8f0" stroke-width="5"/>
+  <path d="M354 396 L370 408 L354 420" fill="none" stroke="#94a3b8" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

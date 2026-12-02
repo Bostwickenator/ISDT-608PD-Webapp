@@ -50,9 +50,31 @@ export const DEFAULT_BLE_SETTINGS: BleSettings = {
   bindStatusByte: 1,
   autoReconnect: true,
   acceptAllDevices: false,
+  autoPauseWhenIdle: true,
   pollIr: true,
   channel: 0,
 };
+
+/**
+ * Returns true when telemetry represents meaningful battery or charger activity
+ * (a battery is connected on main/balance leads OR a charge/discharge task is active).
+ * Returns false when the charger is in standby with no battery attached.
+ */
+export function isSampleActive(sample: TelemetrySample): boolean {
+  const hasActiveTask =
+    sample.workCategory === 'charging' ||
+    sample.workCategory === 'discharging' ||
+    sample.workCategory === 'storage' ||
+    sample.workCategory === 'balancing' ||
+    Math.abs(sample.chargingCurrent) >= 0.05;
+
+  const hasBatteryConnected =
+    sample.packVoltage >= 1.0 ||
+    sample.cellCount > 0 ||
+    sample.cells.some((v) => v > 0.2);
+
+  return hasActiveTask || hasBatteryConnected;
+}
 
 export function getOrCreateClientUuid(): Uint8Array {
   try {
@@ -116,13 +138,14 @@ export function composeTelemetrySample(
     packVoltage = activeCellVoltages.length > 0 ? cellsSumV : 0;
   }
 
-  const chargingCurrent = rt.currentA;
-  const outputPower = packVoltage * chargingCurrent;
+  const isDischarging = rt.workCategory === 'discharging';
+  const chargingCurrent = isDischarging && rt.currentA > 0 ? -rt.currentA : rt.currentA;
+  const outputPower = packVoltage * Math.abs(chargingCurrent);
   const inputVoltage = rt.inputVoltageV;
   const inputPower = rt.inputPowerW;
   const inputCurrent = inputVoltage > 0.5 && inputPower > 0 ? inputPower / inputVoltage : 0;
   const efficiencyPct =
-    inputPower > 0.5 && outputPower > 0.1
+    !isDischarging && inputPower > 0.5 && outputPower > 0.1
       ? Math.min(100, (outputPower / inputPower) * 100)
       : null;
 
@@ -583,12 +606,14 @@ export class IsdtBleClient {
         this.lastSampleTs = now;
 
         const cellNote = rt.cells.length > 0 ? ` ${rt.cells.length}S` : '';
+        const signedA =
+          rt.workCategory === 'discharging' && rt.currentA > 0 ? -rt.currentA : rt.currentA;
         this.logOp(
           'RX',
           'AF01',
           cmd,
           copy.length,
-          `${rt.statusLabel} In:${rt.inputVoltageV.toFixed(1)}V Bat:${rt.batteryVoltageV.toFixed(2)}V ${rt.currentA.toFixed(2)}A${cellNote}`,
+          `${rt.statusLabel} In:${rt.inputVoltageV.toFixed(1)}V Bat:${rt.batteryVoltageV.toFixed(2)}V ${signedA.toFixed(2)}A${cellNote}`,
           toHex(copy)
         );
 

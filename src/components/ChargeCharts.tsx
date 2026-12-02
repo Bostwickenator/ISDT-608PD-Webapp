@@ -69,7 +69,34 @@ function downsample<T>(items: T[], maxPoints: number): T[] {
   return out;
 }
 
+/** Compact X-axis elapsed time label that never jams on narrow mobile screens */
+function formatAxisTime(totalSeconds: number): string {
+  const s = Math.max(0, Math.round(totalSeconds));
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}h`;
+  }
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function useIsCompactScreen(): boolean {
+  const [compact, setCompact] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 640
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const update = () => setCompact(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+  return compact;
+}
+
 export function ChargeCharts({ samples }: Props) {
+  const isCompact = useIsCompactScreen();
   const [windowSec, setWindowSec] = useState<TimeWindow>('all');
   const [visibleSeries, setVisibleSeries] = useState<Record<string, boolean>>({
     packVoltage: true,
@@ -96,8 +123,8 @@ export function ChargeCharts({ samples }: Props) {
       const cutoff = latestElapsed - span;
       sliced = samples.filter((s) => s.elapsedSec >= cutoff);
     }
-    return downsample(sliced, 900);
-  }, [samples, windowSec]);
+    return downsample(sliced, isCompact ? 450 : 900);
+  }, [samples, windowSec, isCompact]);
 
   const activeCellIndices = useMemo(() => {
     const present = new Set<number>();
@@ -108,6 +135,10 @@ export function ChargeCharts({ samples }: Props) {
     }
     return Array.from(present).sort((a, b) => a - b);
   }, [windowedSamples]);
+
+  const hasData = samples.length > 0;
+  const hasCellData =
+    cellChartMode === 'cells' ? activeCellIndices.length > 0 : samples.length > 0;
 
   // Initialize Primary Charge Curve Chart
   useEffect(() => {
@@ -121,6 +152,9 @@ export function ChargeCharts({ samples }: Props) {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        layout: {
+          padding: { left: 2, right: 6, top: 6, bottom: 2 },
+        },
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
         plugins: {
           legend: { display: false },
@@ -128,12 +162,22 @@ export function ChargeCharts({ samples }: Props) {
             backgroundColor: '#0f172a',
             borderColor: 'rgba(255,255,255,0.16)',
             borderWidth: 1,
-            titleFont: { family: 'JetBrains Mono', size: 12 },
-            bodyFont: { family: 'JetBrains Mono', size: 12 },
+            titleFont: { family: 'JetBrains Mono', size: 11 },
+            bodyFont: { family: 'JetBrains Mono', size: 11 },
             callbacks: {
               title: (items) => {
                 const x = items[0]?.parsed.x;
                 return x != null ? `Elapsed ${formatDuration(x)}` : '';
+              },
+              label: (ctx) => {
+                const val = ctx.parsed.y;
+                if (val == null) return '';
+                const rawLabel = ctx.dataset.label || '';
+                if (rawLabel.startsWith('Current A')) {
+                  const prefix = val < 0 ? 'Discharge Current' : 'Charge Current';
+                  return `${prefix}: ${val.toFixed(2)} A`;
+                }
+                return `${rawLabel}: ${val.toFixed(2)}`;
               },
             },
           },
@@ -144,9 +188,12 @@ export function ChargeCharts({ samples }: Props) {
             grid: { color: 'rgba(255,255,255,0.05)' },
             ticks: {
               color: '#94a3b8',
-              font: { family: 'JetBrains Mono', size: 11 },
-              maxTicksLimit: 9,
-              callback: (val) => formatDuration(Number(val)),
+              font: { family: 'JetBrains Mono', size: 10 },
+              autoSkip: true,
+              autoSkipPadding: 14,
+              maxRotation: 0,
+              maxTicksLimit: 5,
+              callback: (val) => formatAxisTime(Number(val)),
             },
           },
           yV: {
@@ -161,7 +208,9 @@ export function ChargeCharts({ samples }: Props) {
             grid: { color: 'rgba(255,255,255,0.06)' },
             ticks: {
               color: '#cbd5e1',
-              font: { family: 'JetBrains Mono', size: 11 },
+              font: { family: 'JetBrains Mono', size: 10 },
+              maxTicksLimit: 5,
+              padding: 4,
               callback: (val) => `${Number(val).toFixed(1)}V`,
             },
           },
@@ -177,7 +226,9 @@ export function ChargeCharts({ samples }: Props) {
             grid: { drawOnChartArea: false },
             ticks: {
               color: '#fb923c',
-              font: { family: 'JetBrains Mono', size: 11 },
+              font: { family: 'JetBrains Mono', size: 10 },
+              maxTicksLimit: 5,
+              padding: 4,
             },
           },
         },
@@ -191,12 +242,16 @@ export function ChargeCharts({ samples }: Props) {
     };
   }, []);
 
-  // Update Primary Charge Curve Data
+  // Update Primary Charge Curve Data & Responsive Axis Settings
   useEffect(() => {
     const chart = mainChartRef.current;
     if (!chart) return;
 
-    const datasets = PRIMARY_SERIES.filter((s) => visibleSeries[s.key]).map((s) => ({
+    const activePrimary = PRIMARY_SERIES.filter((s) => visibleSeries[s.key]);
+    const hasLeft = activePrimary.some((s) => s.yAxisID === 'yV');
+    const hasRight = activePrimary.some((s) => s.yAxisID === 'yRight');
+
+    const datasets = activePrimary.map((s) => ({
       label: `${s.label} (${s.unit})`,
       data: windowedSamples.map((pt) => ({
         x: pt.elapsedSec,
@@ -204,7 +259,7 @@ export function ChargeCharts({ samples }: Props) {
       })),
       borderColor: s.color,
       backgroundColor: `${s.color}22`,
-      borderWidth: 2,
+      borderWidth: isCompact ? 1.8 : 2,
       borderDash: s.dashed ? [5, 4] : undefined,
       pointRadius: 0,
       pointHoverRadius: 4,
@@ -212,19 +267,45 @@ export function ChargeCharts({ samples }: Props) {
       yAxisID: s.yAxisID,
     }));
 
-    // Update right axis title dynamically
-    const rightLabels = PRIMARY_SERIES.filter(
-      (s) => visibleSeries[s.key] && s.yAxisID === 'yRight'
-    ).map((s) => s.unit);
+    const xScale = chart.options.scales?.x;
+    if (xScale && 'ticks' in xScale && xScale.ticks) {
+      xScale.ticks.maxTicksLimit = isCompact ? 4 : 8;
+      xScale.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+    }
+
+    const yVScale = chart.options.scales?.yV;
+    if (yVScale) {
+      yVScale.display = hasLeft;
+      if ('title' in yVScale && yVScale.title) {
+        yVScale.title.display = !isCompact;
+      }
+      if ('ticks' in yVScale && yVScale.ticks) {
+        yVScale.ticks.maxTicksLimit = isCompact ? 5 : 6;
+        yVScale.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+      }
+    }
+
+    const rightLabels = activePrimary
+      .filter((s) => s.yAxisID === 'yRight')
+      .map((s) => s.unit);
     const yRightScale = chart.options.scales?.yRight;
-    if (yRightScale && 'title' in yRightScale && yRightScale.title) {
-      yRightScale.title.text =
-        rightLabels.length > 0 ? Array.from(new Set(rightLabels)).join(' / ') : 'Current (A)';
+    if (yRightScale) {
+      yRightScale.display = hasRight;
+      if ('title' in yRightScale && yRightScale.title) {
+        yRightScale.title.display = !isCompact;
+        yRightScale.title.text =
+          rightLabels.length > 0 ? Array.from(new Set(rightLabels)).join(' / ') : 'Current (A)';
+      }
+      if ('ticks' in yRightScale && yRightScale.ticks) {
+        yRightScale.ticks.maxTicksLimit = isCompact ? 5 : 6;
+        yRightScale.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+      }
     }
 
     chart.data.datasets = datasets;
+    chart.resize();
     chart.update('none');
-  }, [windowedSamples, visibleSeries]);
+  }, [windowedSamples, visibleSeries, isCompact]);
 
   // Initialize Per-Cell / Delta Chart
   useEffect(() => {
@@ -238,6 +319,9 @@ export function ChargeCharts({ samples }: Props) {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
+        layout: {
+          padding: { left: 2, right: 6, top: 4, bottom: 2 },
+        },
         interaction: { mode: 'nearest', axis: 'x', intersect: false },
         plugins: {
           legend: {
@@ -245,22 +329,31 @@ export function ChargeCharts({ samples }: Props) {
             position: 'top',
             labels: {
               color: '#cbd5e1',
-              boxWidth: 10,
-              boxHeight: 10,
+              boxWidth: 8,
+              boxHeight: 8,
+              padding: 10,
               usePointStyle: true,
-              font: { family: 'JetBrains Mono', size: 11 },
+              font: { family: 'JetBrains Mono', size: 10 },
             },
           },
           tooltip: {
             backgroundColor: '#0f172a',
             borderColor: 'rgba(255,255,255,0.16)',
             borderWidth: 1,
-            titleFont: { family: 'JetBrains Mono', size: 12 },
-            bodyFont: { family: 'JetBrains Mono', size: 12 },
+            titleFont: { family: 'JetBrains Mono', size: 11 },
+            bodyFont: { family: 'JetBrains Mono', size: 11 },
             callbacks: {
               title: (items) => {
                 const x = items[0]?.parsed.x;
                 return x != null ? `Elapsed ${formatDuration(x)}` : '';
+              },
+              label: (ctx) => {
+                const val = ctx.parsed.y;
+                if (val == null) return '';
+                const lbl = ctx.dataset.label || '';
+                if (lbl.includes('mV')) return `${lbl}: ${Math.round(val)} mV`;
+                if (lbl.includes('mΩ')) return `${lbl}: ${val.toFixed(1)} mΩ`;
+                return `${lbl}: ${val.toFixed(3)} V`;
               },
             },
           },
@@ -271,9 +364,12 @@ export function ChargeCharts({ samples }: Props) {
             grid: { color: 'rgba(255,255,255,0.05)' },
             ticks: {
               color: '#94a3b8',
-              font: { family: 'JetBrains Mono', size: 11 },
-              maxTicksLimit: 9,
-              callback: (val) => formatDuration(Number(val)),
+              font: { family: 'JetBrains Mono', size: 10 },
+              autoSkip: true,
+              autoSkipPadding: 14,
+              maxRotation: 0,
+              maxTicksLimit: 5,
+              callback: (val) => formatAxisTime(Number(val)),
             },
           },
           yLeft: {
@@ -282,7 +378,9 @@ export function ChargeCharts({ samples }: Props) {
             grid: { color: 'rgba(255,255,255,0.06)' },
             ticks: {
               color: '#cbd5e1',
-              font: { family: 'JetBrains Mono', size: 11 },
+              font: { family: 'JetBrains Mono', size: 10 },
+              maxTicksLimit: 5,
+              padding: 4,
             },
           },
           yRight: {
@@ -292,7 +390,9 @@ export function ChargeCharts({ samples }: Props) {
             grid: { drawOnChartArea: false },
             ticks: {
               color: '#f472b6',
-              font: { family: 'JetBrains Mono', size: 11 },
+              font: { family: 'JetBrains Mono', size: 10 },
+              maxTicksLimit: 5,
+              padding: 4,
             },
           },
         },
@@ -306,24 +406,33 @@ export function ChargeCharts({ samples }: Props) {
     };
   }, []);
 
-  // Update Per-Cell / Delta Chart Data
+  // Update Per-Cell / Delta Chart Data & Responsive Axis Settings
   useEffect(() => {
     const chart = cellChartRef.current;
     if (!chart) return;
+
+    const xScale = chart.options.scales?.x;
+    if (xScale && 'ticks' in xScale && xScale.ticks) {
+      xScale.ticks.maxTicksLimit = isCompact ? 4 : 8;
+      xScale.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+    }
 
     const yLeft = chart.options.scales?.yLeft;
     const yRight = chart.options.scales?.yRight;
 
     if (cellChartMode === 'cells') {
       if (yLeft && 'ticks' in yLeft && yLeft.ticks) {
-        yLeft.ticks.callback = (val) => `${Number(val).toFixed(3)}V`;
+        yLeft.ticks.maxTicksLimit = isCompact ? 5 : 6;
+        yLeft.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+        yLeft.ticks.callback = (val) =>
+          isCompact ? `${Number(val).toFixed(2)}V` : `${Number(val).toFixed(3)}V`;
       }
       if (yRight) yRight.display = false;
 
       chart.data.datasets = activeCellIndices.map((cellIdx) => {
         const color = CELL_COLORS[cellIdx % CELL_COLORS.length];
         return {
-          label: `C${cellIdx + 1} (V)`,
+          label: isCompact ? `C${cellIdx + 1}` : `C${cellIdx + 1} (V)`,
           data: windowedSamples
             .filter((s) => (s.cells[cellIdx] ?? 0) > 0.2)
             .map((s) => ({ x: s.elapsedSec, y: s.cells[cellIdx] })),
@@ -338,18 +447,23 @@ export function ChargeCharts({ samples }: Props) {
       });
     } else {
       if (yLeft && 'ticks' in yLeft && yLeft.ticks) {
-        yLeft.ticks.callback = (val) => `${Math.round(Number(val))} mV`;
+        yLeft.ticks.maxTicksLimit = isCompact ? 5 : 6;
+        yLeft.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+        yLeft.ticks.callback = (val) => `${Math.round(Number(val))}mV`;
       }
       if (yRight) {
-        yRight.display = true;
+        const hasIr = windowedSamples.some((s) => s.totalIrMohm != null);
+        yRight.display = hasIr;
         if ('ticks' in yRight && yRight.ticks) {
-          yRight.ticks.callback = (val) => `${Number(val).toFixed(1)} mΩ`;
+          yRight.ticks.maxTicksLimit = isCompact ? 5 : 6;
+          yRight.ticks.font = { family: 'JetBrains Mono', size: isCompact ? 10 : 11 };
+          yRight.ticks.callback = (val) => `${Number(val).toFixed(1)}mΩ`;
         }
       }
 
       chart.data.datasets = [
         {
-          label: 'Cell Delta ΔV (mV)',
+          label: isCompact ? 'ΔV (mV)' : 'Cell Delta ΔV (mV)',
           data: windowedSamples.map((s) => ({ x: s.elapsedSec, y: s.cellDeltaMv })),
           borderColor: '#facc15',
           backgroundColor: 'rgba(250, 204, 21, 0.12)',
@@ -360,7 +474,7 @@ export function ChargeCharts({ samples }: Props) {
           yAxisID: 'yLeft',
         },
         {
-          label: 'Total Pack IR (mΩ)',
+          label: isCompact ? 'IR (mΩ)' : 'Total Pack IR (mΩ)',
           data: windowedSamples
             .filter((s) => s.totalIrMohm != null)
             .map((s) => ({ x: s.elapsedSec, y: s.totalIrMohm! })),
@@ -375,8 +489,9 @@ export function ChargeCharts({ samples }: Props) {
       ];
     }
 
+    chart.resize();
     chart.update('none');
-  }, [windowedSamples, cellChartMode, activeCellIndices]);
+  }, [windowedSamples, cellChartMode, activeCellIndices, isCompact]);
 
   const toggleSeries = (key: string) => {
     setVisibleSeries((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -427,12 +542,15 @@ export function ChargeCharts({ samples }: Props) {
           </div>
         </div>
 
-        <div className="chart-canvas-wrap">
-          <canvas ref={mainCanvasRef} />
-          {samples.length === 0 && (
+        <div className={`chart-canvas-wrap ${!hasData ? 'is-empty' : ''}`}>
+          <canvas
+            ref={mainCanvasRef}
+            style={{ opacity: hasData ? 1 : 0, pointerEvents: hasData ? 'auto' : 'none' }}
+          />
+          {!hasData && (
             <div className="chart-empty">
               <Activity size={24} />
-              <div>Connect an ISDT 608PD via Bluetooth or launch Demo Mode to start graphing</div>
+              <div>Connect your ISDT 608PD or launch Demo Mode to start graphing</div>
             </div>
           )}
         </div>
@@ -465,12 +583,19 @@ export function ChargeCharts({ samples }: Props) {
           </div>
         </div>
 
-        <div className="chart-canvas-wrap compact">
-          <canvas ref={cellCanvasRef} />
-          {samples.length === 0 && (
+        <div className={`chart-canvas-wrap compact ${!hasCellData ? 'is-empty' : ''}`}>
+          <canvas
+            ref={cellCanvasRef}
+            style={{ opacity: hasCellData ? 1 : 0, pointerEvents: hasCellData ? 'auto' : 'none' }}
+          />
+          {!hasCellData && (
             <div className="chart-empty">
               <Layers size={22} />
-              <div>Waiting for per-cell telemetry samples</div>
+              <div>
+                {hasData && cellChartMode === 'cells'
+                  ? 'Connect the balance lead to plot individual cell voltages'
+                  : 'Waiting for per-cell telemetry samples'}
+              </div>
             </div>
           )}
         </div>

@@ -94,7 +94,7 @@ export function SessionsPanel({
           </div>
         </div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap sessions-desktop-table">
           <table className="data-table">
             <thead>
               <tr>
@@ -195,6 +195,104 @@ export function SessionsPanel({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {sessions.length > 0 && (
+        <div className="sessions-mobile-list">
+          {sessions.map((s) => {
+            const isLive = s.id === activeSessionId;
+            const isViewing = s.id === viewingSessionId;
+            const sum = s.summary;
+            return (
+              <article key={s.id} className="session-mobile-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      <span>{s.name}</span>
+                      {isLive && (
+                        <span className="hw-badge c-green" style={{ borderColor: 'rgba(52,211,153,0.4)' }}>
+                          LIVE
+                        </span>
+                      )}
+                      {isViewing && !isLive && (
+                        <span className="hw-badge c-cyan" style={{ borderColor: 'rgba(34,211,238,0.4)' }}>
+                          VIEWING
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 2 }}>
+                      {new Date(s.startedAt).toLocaleString()} · {sum.sampleCount.toLocaleString()} pts
+                    </div>
+                  </div>
+                  <span className="mono" style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>
+                    <span className="c-yellow">{sum.batteryType}</span>{' '}
+                    <span className="c-cyan">{sum.cellCount > 0 ? `${sum.cellCount}S` : '--'}</span>
+                  </span>
+                </div>
+
+                <div className="session-mobile-meta mono">
+                  <div className="session-mobile-stat">
+                    <div className="session-mobile-stat-lbl">Pack V</div>
+                    <div>
+                      {sum.startPackV.toFixed(2)} → <strong className="c-white">{sum.endPackV.toFixed(2)}V</strong>
+                    </div>
+                  </div>
+                  <div className="session-mobile-stat">
+                    <div className="session-mobile-stat-lbl">Charged</div>
+                    <div className="c-cyan">
+                      {sum.totalMah.toLocaleString()} mAh · {sum.totalWh.toFixed(2)} Wh
+                    </div>
+                  </div>
+                  <div className="session-mobile-stat">
+                    <div className="session-mobile-stat-lbl">Peak I / W</div>
+                    <div className="c-orange">
+                      {sum.peakCurrentA.toFixed(2)}A / {sum.peakPowerW.toFixed(1)}W
+                    </div>
+                  </div>
+                  <div className="session-mobile-stat">
+                    <div className="session-mobile-stat-lbl">Duration / ΔV</div>
+                    <div>
+                      {formatDuration(sum.durationSec)} · {sum.finalCellDeltaMv} mV
+                    </div>
+                  </div>
+                </div>
+
+                <div className="session-mobile-actions">
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => onSelectSession(s)}
+                  >
+                    <Eye size={13} /> Graph
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => exportSessionCsv(s)}
+                  >
+                    <FileSpreadsheet size={13} /> CSV
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => exportSessionJson(s)}
+                  >
+                    <Download size={13} /> JSON
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    disabled={isLive}
+                    onClick={() => onDeleteSession(s.id)}
+                    aria-label="Delete session"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </section>
