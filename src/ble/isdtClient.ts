@@ -51,6 +51,8 @@ export const DEFAULT_BLE_SETTINGS: BleSettings = {
   autoReconnect: true,
   acceptAllDevices: false,
   autoPauseWhenIdle: true,
+  autoRecordTasks: true,
+  keepScreenAwake: true,
   pollIr: true,
   channel: 0,
 };

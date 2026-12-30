@@ -5,6 +5,7 @@ interface Props {
   open: boolean;
   settings: BleSettings;
   clientUuidHex: string;
+  wakeLockSupported: boolean;
   onClose: () => void;
   onChange: (next: BleSettings) => void;
   onRegenerateUuid: () => void;
@@ -14,6 +15,7 @@ export function SettingsModal({
   open,
   settings,
   clientUuidHex,
+  wakeLockSupported,
   onClose,
   onChange,
   onRegenerateUuid,
@@ -76,13 +78,30 @@ export function SettingsModal({
         <label className="checkbox-row">
           <input
             type="checkbox"
-            checked={settings.autoPauseWhenIdle}
-            onChange={(e) => onChange({ ...settings, autoPauseWhenIdle: e.target.checked })}
+            checked={settings.keepScreenAwake}
+            disabled={!wakeLockSupported}
+            onChange={(e) => onChange({ ...settings, keepScreenAwake: e.target.checked })}
           />
           <div>
-            <div>Auto-Pause Logging in Standby (No Battery)</div>
+            <div>Keep Screen Awake While Connected</div>
             <div className="field-help">
-              Automatically pauses logging while the 608PD is in standby with no battery connected, and starts logging as soon as a battery is plugged in or a task begins.
+              {wakeLockSupported
+                ? 'Uses the Screen Wake Lock API so Android / mobile devices do not sleep and drop Web Bluetooth during logging (keep this app in the foreground).'
+                : 'Screen Wake Lock API is not supported in this browser.'}
+            </div>
+          </div>
+        </label>
+
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={settings.autoRecordTasks}
+            onChange={(e) => onChange({ ...settings, autoRecordTasks: e.target.checked })}
+          />
+          <div>
+            <div>Auto-Record Charge &amp; Discharge Sessions</div>
+            <div className="field-help">
+              Automatically starts a new session whenever the 608PD begins or switches between Charging and Discharging, and stops &amp; saves on Charge/Discharge Done. You can still start or stop manual recording anytime.
             </div>
           </div>
         </label>

@@ -2,6 +2,7 @@
   "name": "isdt-608pd-ble-logger",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "Web Bluetooth (BTLE) telemetry logger and graphing webapp for the ISDT 608PD smart charger",
   "scripts": {

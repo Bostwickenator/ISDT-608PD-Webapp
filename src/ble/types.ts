@@ -106,14 +106,29 @@ export interface BleSettings {
   bindStatusByte: 0 | 1;       // 0x01 standard ISDT Air / 0x00 ESP32-HMI variant
   autoReconnect: boolean;
   acceptAllDevices: boolean;
-  autoPauseWhenIdle: boolean;  // pause logging in standby when no battery is connected
+  autoPauseWhenIdle: boolean;  // legacy setting (retained for compatibility)
+  autoRecordTasks: boolean;    // auto-start session on charge/discharge & stop on done
+  keepScreenAwake: boolean;    // request Screen Wake Lock while connected / logging
   pollIr: boolean;
   channel: number;             // default 0 for 608PD
+}
+
+export interface BatteryPack {
+  id: number;                  // auto-incrementing numeric ID
+  name: string;                // user-assigned pack name
+  cellCount: number;           // 0 = unspecified, 1..8 = 1S..8S
+  chemistry: string;           // e.g. 'LiPo', 'LiHV', 'LiIon', 'LiFe'
+  capacityMah?: number | null; // optional rated pack capacity
+  notes?: string;
+  createdAt: number;
 }
 
 export interface ChargeSession {
   id: string;
   name: string;
+  packId?: number | null;
+  packName?: string | null;
+  packCapacityMah?: number | null;
   startedAt: number;
   endedAt: number | null;
   deviceName: string;
@@ -137,5 +152,6 @@ export interface SessionSummary {
   totalWh: number;
   maxCellDeltaMv: number;
   finalCellDeltaMv: number;
+  finalTotalIrMohm?: number | null;
   finalState: string;
 }

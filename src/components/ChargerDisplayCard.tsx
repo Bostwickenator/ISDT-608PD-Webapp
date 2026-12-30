@@ -1,12 +1,23 @@
 import { AlertTriangle, Clock, Flame, Gauge, PlugZap, Zap } from 'lucide-react';
 import { formatDuration } from '../ble/isdtProtocol';
+import type { ChargeEtaEstimate } from '../ble/telemetryMath';
 import type { TelemetrySample } from '../ble/types';
 
 interface Props {
   sample: TelemetrySample | null;
+  eta?: ChargeEtaEstimate | null;
 }
 
-export function ChargerDisplayCard({ sample }: Props) {
+function formatShortRemaining(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  if (s < 60) return `${s}s`;
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.round((s % 3600) / 60);
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  return `${mins}m`;
+}
+
+export function ChargerDisplayCard({ sample, eta }: Props) {
   const isStandby = !sample || sample.workCategory === 'idle';
   const isDischarging =
     sample != null &&
@@ -36,11 +47,22 @@ export function ChargerDisplayCard({ sample }: Props) {
   const stateLabel = sample?.workStateLabel ?? 'Standby';
   const category = sample?.workCategory ?? 'idle';
 
+  const etaClock =
+    eta != null
+      ? new Date(eta.etaTimestamp).toLocaleTimeString([], {
+          hour: 'numeric',
+          minute: '2-digit',
+        })
+      : null;
+
   return (
     <section className="isdt-screen" aria-label="ISDT 608PD Status Display">
       <div className="isdt-row-top">
         <div className="isdt-pack-id">
-          <span className="chem-pill mono" title={isStandby ? 'Last-used chemistry (standby)' : 'Active battery chemistry'}>
+          <span
+            className="chem-pill mono"
+            title={isStandby ? 'Last-used chemistry (standby)' : 'Active battery chemistry'}
+          >
             {chem}
           </span>
           <span className="cells-pill mono">{cellLabel}</span>
@@ -110,9 +132,20 @@ export function ChargerDisplayCard({ sample }: Props) {
       <div className="soc-wrap">
         <div className="soc-head">
           <span>Battery Level (Balance Lead)</span>
-          <span className="mono c-cyan" style={{ fontWeight: 700 }}>
-            {soc}%
-          </span>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+            {eta && (
+              <span
+                className="mono"
+                style={{ fontSize: 11.5, color: 'var(--isdt-green)' }}
+                title={`Estimated from ${eta.source === 'configured' ? 'pack rated capacity' : 'observed SoC/mAh rate'} (${eta.effectiveCapacityMah} mAh, ${eta.phase.toUpperCase()} model)`}
+              >
+                ~{formatShortRemaining(eta.remainingSec)} left · {etaClock}
+              </span>
+            )}
+            <span className="mono c-cyan" style={{ fontWeight: 700 }}>
+              {soc}%
+            </span>
+          </div>
         </div>
         <div className="soc-track">
           <div className="soc-fill" style={{ width: `${soc}%` }} />
@@ -156,7 +189,15 @@ export function ChargerDisplayCard({ sample }: Props) {
           </div>
           <div className="sub-metric-val mono c-white">{elapsed}</div>
           <div style={{ fontSize: 11, color: 'var(--text-dim)', display: 'flex', alignItems: 'center', gap: 3 }}>
-            <Zap size={10} /> {sample ? `${Math.round(sample.elapsedSec)}s log` : 'Waiting'}
+            {eta ? (
+              <span className="mono c-green">
+                ETA {formatShortRemaining(eta.remainingSec)}
+              </span>
+            ) : (
+              <>
+                <Zap size={10} /> {sample ? `${Math.round(sample.elapsedSec)}s log` : 'Waiting'}
+              </>
+            )}
           </div>
         </div>
       </div>

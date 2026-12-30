@@ -1,4 +1,5 @@
 import type {
+  BatteryPack,
   ChargeSession,
   HardwareInfo,
   OpcodeLogEntry,
@@ -7,8 +8,9 @@ import type {
 } from '../ble/types';
 
 const DB_NAME = 'isdt-608pd-logger-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'sessions';
+const PACKS_STORE_NAME = 'packs';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -18,6 +20,14 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
         store.createIndex('startedAt', 'startedAt', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(PACKS_STORE_NAME)) {
+        const packStore = db.createObjectStore(PACKS_STORE_NAME, {
+          keyPath: 'id',
+          autoIncrement: true,
+        });
+        packStore.createIndex('cellCount', 'cellCount', { unique: false });
+        packStore.createIndex('name', 'name', { unique: false });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -41,6 +51,7 @@ export function computeSessionSummary(samples: TelemetrySample[]): SessionSummar
       totalWh: 0,
       maxCellDeltaMv: 0,
       finalCellDeltaMv: 0,
+      finalTotalIrMohm: null,
       finalState: 'Idle',
     };
   }
@@ -53,6 +64,7 @@ export function computeSessionSummary(samples: TelemetrySample[]): SessionSummar
   let maxCellDeltaMv = 0;
   let totalMah = 0;
   let totalWh = 0;
+  let lastValidIr: number | null = null;
 
   for (const s of samples) {
     if (s.packVoltage > peakVoltageV) peakVoltageV = s.packVoltage;
@@ -61,6 +73,9 @@ export function computeSessionSummary(samples: TelemetrySample[]): SessionSummar
     if (s.cellDeltaMv > maxCellDeltaMv) maxCellDeltaMv = s.cellDeltaMv;
     if (s.capacityDoneMah > totalMah) totalMah = s.capacityDoneMah;
     if (s.energyDoneWh > totalWh) totalWh = s.energyDoneWh;
+    if (s.totalIrMohm != null && Number.isFinite(s.totalIrMohm)) {
+      lastValidIr = s.totalIrMohm;
+    }
   }
 
   return {
@@ -77,6 +92,7 @@ export function computeSessionSummary(samples: TelemetrySample[]): SessionSummar
     totalWh,
     maxCellDeltaMv,
     finalCellDeltaMv: last.cellDeltaMv,
+    finalTotalIrMohm: lastValidIr,
     finalState: last.workStateLabel,
   };
 }
@@ -85,7 +101,9 @@ export function createNewSession(
   deviceName: string,
   hardwareInfo: HardwareInfo | null,
   isDemo: boolean,
-  customName?: string
+  customName?: string,
+  pack?: BatteryPack | null,
+  taskLabel = 'Charge Log'
 ): ChargeSession {
   const now = Date.now();
   const stamp = new Date(now).toLocaleString(undefined, {
@@ -96,7 +114,10 @@ export function createNewSession(
   });
   return {
     id: `sess_${now}_${Math.random().toString(36).slice(2, 7)}`,
-    name: customName || `${isDemo ? '[Demo] ' : ''}Charge Log — ${stamp}`,
+    name: customName || `${isDemo ? '[Demo] ' : ''}${taskLabel} — ${stamp}`,
+    packId: pack ? pack.id : null,
+    packName: pack ? pack.name : null,
+    packCapacityMah: pack?.capacityMah ?? null,
     startedAt: now,
     endedAt: null,
     deviceName,
@@ -147,6 +168,172 @@ export async function deleteSessionFromDb(id: string): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// Battery Pack CRUD & Helpers (numeric auto-increment IDs in IndexedDB)
+// ---------------------------------------------------------------------------
+
+export interface NewBatteryPackInput {
+  name: string;
+  cellCount: number;
+  chemistry?: string;
+  capacityMah?: number | null;
+  notes?: string;
+}
+
+export async function listPacksFromDb(): Promise<BatteryPack[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PACKS_STORE_NAME, 'readonly');
+    const req = tx.objectStore(PACKS_STORE_NAME).getAll();
+    req.onsuccess = () => {
+      const items = (req.result as BatteryPack[]).sort((a, b) => a.id - b.id);
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function createPackInDb(input: NewBatteryPackInput): Promise<BatteryPack> {
+  const trimmedName = input.name.trim();
+  if (!trimmedName) {
+    throw new Error('Pack name cannot be empty');
+  }
+  const record: Omit<BatteryPack, 'id'> = {
+    name: trimmedName,
+    cellCount: Math.max(0, Math.min(8, Math.floor(input.cellCount || 0))),
+    chemistry: input.chemistry || 'LiPo',
+    capacityMah:
+      input.capacityMah != null && Number.isFinite(input.capacityMah) && input.capacityMah > 0
+        ? Math.round(input.capacityMah)
+        : null,
+    notes: input.notes?.trim() || '',
+    createdAt: Date.now(),
+  };
+
+  if (typeof indexedDB === 'undefined') {
+    return { id: 1, ...record };
+  }
+
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PACKS_STORE_NAME, 'readwrite');
+    const req = tx.objectStore(PACKS_STORE_NAME).add(record);
+    let assignedId = 0;
+    req.onsuccess = () => {
+      assignedId = Number(req.result);
+    };
+    tx.oncomplete = () => resolve({ id: assignedId, ...record });
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function updatePackInDb(pack: BatteryPack): Promise<BatteryPack> {
+  const normalized: BatteryPack = {
+    ...pack,
+    name: pack.name.trim() || pack.name,
+    cellCount: Math.max(0, Math.min(8, Math.floor(pack.cellCount || 0))),
+    chemistry: pack.chemistry || 'LiPo',
+    capacityMah:
+      pack.capacityMah != null && Number.isFinite(pack.capacityMah) && pack.capacityMah > 0
+        ? Math.round(pack.capacityMah)
+        : null,
+    notes: pack.notes?.trim() || '',
+  };
+
+  if (typeof indexedDB === 'undefined') return normalized;
+
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PACKS_STORE_NAME, 'readwrite');
+    tx.objectStore(PACKS_STORE_NAME).put(normalized);
+    tx.oncomplete = () => resolve(normalized);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function deletePackFromDb(id: number): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(PACKS_STORE_NAME, 'readwrite');
+    tx.objectStore(PACKS_STORE_NAME).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Partition saved battery packs into those matching a detected cell count (e.g. 2S)
+ * and all other packs. When `detectedCellCount` is 0/null, returns all packs under `other`.
+ */
+export function partitionPacksByCellCount(
+  packs: BatteryPack[],
+  detectedCellCount: number | null | undefined
+): { matching: BatteryPack[]; other: BatteryPack[] } {
+  if (!detectedCellCount || detectedCellCount <= 0) {
+    return { matching: [], other: packs };
+  }
+  const matching: BatteryPack[] = [];
+  const other: BatteryPack[] = [];
+  for (const p of packs) {
+    if (p.cellCount === detectedCellCount) {
+      matching.push(p);
+    } else {
+      other.push(p);
+    }
+  }
+  return { matching, other };
+}
+
+/** Resolve display name for a session's pack, preferring the live pack record if it still exists. */
+export function resolveSessionPackName(
+  session: Pick<ChargeSession, 'packId' | 'packName'>,
+  packsById: Map<number, BatteryPack>
+): string | null {
+  if (session.packId != null) {
+    const live = packsById.get(session.packId);
+    if (live) return live.name;
+  }
+  return session.packName?.trim() || null;
+}
+
+/**
+ * Filter saved sessions by pack selection ('all', 'unassigned', `id:<num>`, or `name:<str>`)
+ * and optional free-text search query (matches pack name, pack #ID, or session name).
+ */
+export function filterSessionsByPack(
+  sessions: ChargeSession[],
+  packs: BatteryPack[],
+  packFilter: string,
+  searchQuery = ''
+): ChargeSession[] {
+  const packsById = new Map(packs.map((p) => [p.id, p]));
+  const query = searchQuery.trim().toLowerCase();
+
+  return sessions.filter((s) => {
+    const resolvedName = resolveSessionPackName(s, packsById);
+
+    if (packFilter === 'unassigned') {
+      if (s.packId != null || resolvedName) return false;
+    } else if (packFilter.startsWith('id:')) {
+      const targetId = Number(packFilter.slice(3));
+      if (s.packId !== targetId) return false;
+    } else if (packFilter.startsWith('name:')) {
+      const targetName = packFilter.slice(5).toLowerCase();
+      if ((resolvedName ?? '').toLowerCase() !== targetName) return false;
+    }
+
+    if (query) {
+      const packIdText = s.packId != null ? `#${s.packId}` : '';
+      const haystack = `${resolvedName ?? ''} ${packIdText} ${s.name}`.toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+
+    return true;
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Export / Import helpers
 // ---------------------------------------------------------------------------
 
@@ -177,6 +364,8 @@ export function exportSessionCsv(session: ChargeSession): void {
   const header = [
     'iso_timestamp',
     'elapsed_sec',
+    'pack_id',
+    'pack_name',
     'work_state',
     'work_state_code',
     'battery_type',
@@ -206,9 +395,14 @@ export function exportSessionCsv(session: ChargeSession): void {
     const irs = Array.from({ length: maxCells }, (_, i) =>
       s.cellIrMohm[i] != null ? s.cellIrMohm[i]!.toFixed(1) : ''
     );
+    const escapedPackName = session.packName
+      ? `"${session.packName.replace(/"/g, '""')}"`
+      : '';
     return [
       new Date(s.timestamp).toISOString(),
       s.elapsedSec.toFixed(1),
+      session.packId != null ? session.packId : '',
+      escapedPackName,
       `"${s.workStateLabel.replace(/"/g, '""')}"`,
       s.workState,
       s.batteryType,
@@ -275,11 +469,14 @@ export function parseImportedSessionJson(text: string): ChargeSession {
   return {
     id: `imp_${now}_${Math.random().toString(36).slice(2, 6)}`,
     name: parsed.name || 'Imported Charge Session',
+    packId: typeof parsed.packId === 'number' && Number.isFinite(parsed.packId) ? parsed.packId : null,
+    packName: typeof parsed.packName === 'string' && parsed.packName.trim() ? parsed.packName.trim() : null,
     startedAt: typeof parsed.startedAt === 'number' ? parsed.startedAt : now,
     endedAt: typeof parsed.endedAt === 'number' ? parsed.endedAt : null,
     deviceName: parsed.deviceName || 'ISDT 608PD',
     hardwareInfo: parsed.hardwareInfo ?? null,
     isDemo: Boolean(parsed.isDemo),
+    packCapacityMah: typeof parsed.packCapacityMah === 'number' ? parsed.packCapacityMah : null,
     samples: parsed.samples,
     summary: computeSessionSummary(parsed.samples),
   };
