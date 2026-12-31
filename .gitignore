@@ -5,3 +5,7 @@ dev-dist/
 *.local
 .DS_Store
 Thumbs.db
+Charge_*.json
+Discharge_*.json
+Manual_Log_*.json
+isdt_608pd_opcodes_*.jsonl
