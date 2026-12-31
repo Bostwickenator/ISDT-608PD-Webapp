@@ -21,6 +21,13 @@ const REFERENCES: AckItem[] = [
       'ESP32 HMI project that inspired the 608PD telemetry display and served as a reference for the BLE workflow.',
   },
   {
+    name: 'isdt-link (Rust BLE library)',
+    href: 'https://gitea.augustin64.fr/claude/isdt-link',
+    badge: 'Protocol',
+    description:
+      'Reverse-engineered from com.isdt.isdlink and verified on hardware, documenting the exact 608PD 0x31 0xE5 real-time frame and AF01 command set.',
+  },
+  {
     name: 'ISDT 608PD & ISDT Link (com.isdt.isdlink)',
     badge: 'Protocol',
     description:
