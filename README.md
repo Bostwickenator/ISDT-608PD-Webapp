@@ -4,6 +4,8 @@ A free, offline-capable web app for monitoring, logging, and graphing live charg
 
 ## 👉 **[Launch the App](https://bostwickenator.github.io/ISDT-608PD-Webapp/)** 👈
 
+![ISDT 608PD Webapp — Live Telemetry, Cell Balance & Charge Curve](docs/images/screenshot.png)
+
 ### Using the App
 1. Open **[https://bostwickenator.github.io/ISDT-608PD-Webapp/](https://bostwickenator.github.io/ISDT-608PD-Webapp/)** in a Web Bluetooth–compatible browser (**Google Chrome**, **Microsoft Edge**, or **Opera** on desktop or Android, or **Bluefy** on iOS).
 2. Power on your **ISDT 608PD** and click **Connect 608PD**. On first connection, press any button on the charger when prompted to confirm pairing.
