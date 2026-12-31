@@ -1,14 +1,20 @@
 # ISDT 608PD Webapp
 
-An offline-capable Web Bluetooth (BTLE) telemetry dashboard, charge logger, and graphing webapp for the **ISDT 608PD** smart charger — inspired by [wilcox101-maker/ISDT-608PD-ESP32-HMI](https://github.com/wilcox101-maker/ISDT-608PD-ESP32-HMI) and implementing the hardware-verified ISDT 608PD BLE protocol (`0xAF00` / `AF01` / `AF02`).
+A free, offline-capable web app for monitoring, logging, and graphing live charge and discharge sessions from your **ISDT 608PD** smart charger directly over Bluetooth — no extra hardware, ESP32 bridge, or app store download required.
+
+### 👉 Launch the App
+**[https://bostwickenator.github.io/ISDT-608PD-Webapp/](https://bostwickenator.github.io/ISDT-608PD-Webapp/)**
+
+### Using the App
+1. Open **[https://bostwickenator.github.io/ISDT-608PD-Webapp/](https://bostwickenator.github.io/ISDT-608PD-Webapp/)** in a Web Bluetooth–compatible browser (**Google Chrome**, **Microsoft Edge**, or **Opera** on desktop or Android, or **Bluefy** on iOS).
+2. Power on your **ISDT 608PD** and click **Connect 608PD**. On first connection, press any button on the charger when prompted to confirm pairing.
+3. Plug in a battery and start charging or discharging — the app automatically logs your session, graphs pack & per-cell telemetry in real time, estimates completion time, and saves history locally in your browser (even offline).
+4. Optional: click **Install App** (or *Add to Home Screen* on mobile) to install it as a standalone offline app, or click **Demo Mode** to explore without a charger connected.
+
+---
 
 ## Features
-- **Direct Web Bluetooth (BTLE) Connection** — No ESP32 bridge required. Connects directly from Chrome, Edge, or Opera (desktop/Android) or Bluefy (iOS) to the ISDT 608PD (`0000af00-0000-1000-8000-00805f9b34fb`, manufacturer ID `0xABBA`).
-- **Hardware-Verified 608PD BLE Handshake & Polling**:
-  - Persistent 16-byte client bind UUID on `AF02` (`0x18` → `0x19`, including interactive pairing prompt when the charger waits for a button press)
-  - Hardware & firmware version query on `AF02` (`0xE0` → `0xE1`)
-  - Single-frame real-time polling on `AF01` (`0x12 0xE4` → `0x31 0xE5`) delivering input voltage/power, work status, chemistry, pack voltage, current, battery level %, elapsed timer, charged mAh, and per-cell voltages + internal resistance in one response (never polls `0xE6`, which is Stop Task on the 608PD)
-  - Automatic reconnection if the 608PD drops BLE mid-charge
+- **Direct Web Bluetooth (BTLE) Connection** — Connects directly from your browser to the ISDT 608PD (`0000af00-0000-1000-8000-00805f9b34fb`, manufacturer ID `0xABBA`) with automatic reconnection if the charger drops BLE mid-charge.
 - **608PD-Inspired Live Telemetry Display** — Pack voltage, signed charge/discharge current (`-` indicator during discharging), output power, USB-C PD/DC input voltage/current/efficiency, charged/discharged capacity (`mAh` / `Ah`), estimated energy (`Wh`), SoC %, task timer, battery chemistry, cell count, fault codes, and per-cell voltage + IR balance bars with `ΔV` (`mV`) spread.
 - **Anti-Aliased Real-Time Graphing & Completion ETA (Chart.js)**:
   - Toggleable Pack V, Current A, Power W, Input V, mAh, and SoC % charge curves plus Per-Cell Voltage Convergence and Cell Delta (`mV`) / Pack IR (`mΩ`) charts
@@ -20,7 +26,16 @@ An offline-capable Web Bluetooth (BTLE) telemetry dashboard, charge logger, and 
 - **BLE Opcode Log & Diagnostics** — Live TX/RX frame inspector with raw hex payloads, JSONL capture export, and verified 608PD AF01 commands (`0x9E` Settings, `0xEC` Presets, `0xE6` Stop Task).
 - **Built-In Demo Mode** — Simulates a full 6S 1500mAh LiPo CC→CV charge cycle (`1×`, `10×`, `60×`) through the exact binary protocol parsers so you can test logging, graphing, and ETA without a charger attached.
 
-## Quick Start
+---
+
+## Developer Guide
+
+### Protocol Summary (ISDT 608PD)
+- **Service UUID:** `0000af00-0000-1000-8000-00805f9b34fb` (manufacturer ID `0xABBA`)
+- **`AF02` (Control):** Persistent 16-byte client bind UUID (`0x18` → `0x19`) and hardware/firmware info query (`0xE0` → `0xE1`)
+- **`AF01` (Data):** Single-frame real-time polling (`0x12 0xE4` → `0x31 0xE5`) delivering input voltage/power, work status, chemistry, pack voltage, current, battery level %, elapsed timer, charged mAh, and per-cell voltages + internal resistance in one response (`0xE6` is Stop Task on the 608PD and is never polled)
+
+### Local Development
 
 ```bash
 npm install
@@ -29,14 +44,14 @@ npm run dev
 
 Open `http://localhost:5173` in **Google Chrome** or **Microsoft Edge** (Web Bluetooth requires `localhost` or `HTTPS`).
 
-## Production Build & Tests
+### Production Build & Tests
 
 ```bash
 npm test
 npm run build
 ```
 
-## Deployment (GitHub Pages)
+### Deployment (GitHub Pages)
 
 This repository includes [.github/workflows/deploy.yml](.github/workflows/deploy.yml), which automatically runs `npm test`, builds the portable relative-path PWA bundle (`dist/`), and publishes it to **GitHub Pages** on every push to `main`:
 
