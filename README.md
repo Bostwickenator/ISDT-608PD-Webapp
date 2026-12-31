@@ -1,15 +1,14 @@
 # ISDT 608PD Webapp
 
-A free, offline-capable web app for monitoring, logging, and graphing live charge and discharge sessions from your **ISDT 608PD** smart charger directly over Bluetooth — no extra hardware, ESP32 bridge, or app store download required.
+A free, offline-capable web app for monitoring, logging, and graphing live charge and discharge sessions from your **ISDT 608PD** smart charger directly over Web Bluetooth — no extra hardware, ESP32 bridge, or app store download required.
 
-### 👉 Launch the App
-**[https://bostwickenator.github.io/ISDT-608PD-Webapp/](https://bostwickenator.github.io/ISDT-608PD-Webapp/)**
+### **[👉 Launch the App](https://bostwickenator.github.io/ISDT-608PD-Webapp/)**
 
 ### Using the App
 1. Open **[https://bostwickenator.github.io/ISDT-608PD-Webapp/](https://bostwickenator.github.io/ISDT-608PD-Webapp/)** in a Web Bluetooth–compatible browser (**Google Chrome**, **Microsoft Edge**, or **Opera** on desktop or Android, or **Bluefy** on iOS).
 2. Power on your **ISDT 608PD** and click **Connect 608PD**. On first connection, press any button on the charger when prompted to confirm pairing.
 3. Plug in a battery and start charging or discharging — the app automatically logs your session, graphs pack & per-cell telemetry in real time, estimates completion time, and saves history locally in your browser (even offline).
-4. Optional: click **Install App** (or *Add to Home Screen* on mobile) to install it as a standalone offline app, or click **Demo Mode** to explore without a charger connected.
+4. Optional but recommended: click **Install App** (or *Add to Home Screen* on mobile) to install it as a standalone offline app.
 
 ---
 
